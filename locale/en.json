@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Session State Glow",
-    "description": "Highlights sidebar session rows by state: red breathing while an approval waits for you, steady yellow while the agent is working, green breathing after a run finishes until you open that row."
+    "description": "Highlights sidebar session rows by state: yellow breathing while an approval waits for you, green breathing while the agent is working, steady green after a run finishes until you open that row, steady red for interrupted sessions (with dsh-session-overview installed), and a steady blue ring on the row you are currently viewing."
   }
 }

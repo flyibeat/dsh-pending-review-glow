@@ -1,16 +1,20 @@
 # dsh-pending-review-glow
 
-Highlight every row of the DSH sidebar session list by state — pending approval, running, just finished — with one visual language (an inset border plus a subtle background tint), where colour and animation are the only differences. Zero dependencies, no build step.
+> Fork of [BroCC57/dsh-pending-review-glow](https://github.com/BroCC57/dsh-pending-review-glow) — 0.2.1 adds a steady blue ring on the selected row and a steady red ring on interrupted sessions (consuming `dsh-session-overview` data), and re-maps the three original colours (see the table below).
+
+Highlight every row of the DSH sidebar session list by state — pending approval, running, just finished, interrupted, and the row you are currently viewing — with one visual language (an inset border plus a subtle background tint), where colour and animation are the only differences. Zero dependencies, no build step.
 
 给左侧会话列表的每一行加状态高亮，三种状态共用同一套「内描边 + 淡底」视觉语言，只用颜色和动效区分：
 
 | 状态 | 颜色 | 动效 | 含义 |
 | --- | --- | --- | --- |
-| `pending` | 红 `rgba(244,63,94,…)` | 呼吸 1.5s | 有审批在等你 |
-| `running` | 黄 `rgba(245,158,11,…)` | **常亮，不呼吸** | 推理/运行中 |
-| `finished` | 绿 `rgba(34,197,94,…)` | 呼吸 1.5s | 刚跑完、不需要审核、且自那以后没点开过 |
+| `selected` | 蓝 `rgba(65,118,230,…)` | **常亮，不呼吸** | 当前正在查看的会话（蓝框压过其余所有状态） |
+| `pending` | 黄 `rgba(245,158,11,…)` | 呼吸 1.5s | 有审批在等你 |
+| `running` | 绿 `rgba(34,197,94,…)` | 呼吸 1.5s | 推理/运行中 |
+| `finished` | 绿 `rgba(34,197,94,…)` | **常亮，不呼吸** | 刚跑完、不需要审核、且自那以后没点开过 |
+| `interrupted` | 红 `rgba(244,63,94,…)` | **常亮，不呼吸** | 上一轮被中止/失败，或崩溃遗留的未处理会话（判定数据来自 dsh-session-overview，未装则自动不出现） |
 
-优先级：红 > 黄 > 绿。行尾同时有一个同色小圆点（黄点常亮，红/绿点呼吸），作为槽位可见时更明确的提示。
+优先级：蓝（当前行）> 黄 > 绿呼吸 > 红 > 绿常亮。行尾同时有一个同色小圆点（呼吸态配呼吸点，常亮态配常亮点），作为槽位可见时更明确的提示。
 
 - 包名 / 插件行 id：`dsh-pending-review-glow` / `pending-review-glow`
 - 零依赖、零构建；浏览器半是 `window.__ModuleLoader__.load({ id, factory(require) })` 的 classic script
@@ -88,3 +92,11 @@ document.querySelectorAll('[data-dsh-session-state]').length
 ## 卸载
 
 插件页找到 `dsh-pending-review-glow` → 卸载 → 重启 DSH。清掉绿色记忆：Console 执行 `localStorage.removeItem('dsh-pending-review-glow:ack')`。
+
+## Fork 变更（0.2.1）
+
+- **选中行蓝框常亮**：当前正在查看的会话行挂 `data-dsh-session-state="selected"`（主色蓝，内描边 2px + 轻微外发光，无动画）。原生选中只有与 hover 相同的淡底色，蓝框使其一眼可辨；点击切换时通过 document 级 `pointerdown` 监听即时跟随，不再等 2s 重assert。
+- **异常中断红框常亮**：浏览器半轮询 `GET /session-overview/state`（可见 5s / 后台 20s），复用 `@mars.liu/dsh-session-overview`（会话总览插件） 持久化的回合结局：未读的 `interrupted`/`failed`，以及「表中 `running` 残留但宿主实时并不在跑」的崩溃孤儿，都会标红。打开该会话即由 overview 自动确认（unread→false），红框随轮询熄灭；overview 未安装或禁用时静默降级，不影响原有三色。
+- **配色重排**：待审核=黄呼吸（原红呼吸）、运行中=绿呼吸（原黄常亮）、刚完成=绿常亮（原绿呼吸）。呼吸/常亮语义 = 需要即时处理/进行中 vs 等待查看的结果状态。
+- 无头less-motion（prefers-reduced-motion）下降级规则同步改为黄/绿常亮；idle 行探针也挂载样式表，保证纯选中行的蓝框始终可用。
+- 宿主半（`lib/index.js`）未改动。
