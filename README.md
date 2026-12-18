@@ -99,4 +99,5 @@ document.querySelectorAll('[data-dsh-session-state]').length
 - **异常中断红框常亮**：浏览器半轮询 `GET /session-overview/state`（可见 5s / 后台 20s），复用 `@mars.liu/dsh-session-overview`（会话总览插件） 持久化的回合结局：未读的 `interrupted`/`failed`，以及「表中 `running` 残留但宿主实时并不在跑」的崩溃孤儿，都会标红。打开该会话即由 overview 自动确认（unread→false），红框随轮询熄灭；overview 未安装或禁用时静默降级，不影响原有三色。
 - **配色重排**：待审核=黄呼吸（原红呼吸）、运行中=绿呼吸（原黄常亮）、刚完成=绿常亮（原绿呼吸）。呼吸/常亮语义 = 需要即时处理/进行中 vs 等待查看的结果状态。
 - 无头less-motion（prefers-reduced-motion）下降级规则同步改为黄/绿常亮；idle 行探针也挂载样式表，保证纯选中行的蓝框始终可用。
+- 运行中的呼吸绿按使用者口味压淡到初版的约 40%（峰值边框 `rgba(34,197,94,.40)`、外发光 .10、底色 .06）；完成的常亮绿保持初版强度，「淡呼吸=进行中、亮常亮=已完成」对比拉得更开。
 - 宿主半（`lib/index.js`）未改动。
