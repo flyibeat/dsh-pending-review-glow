@@ -1,6 +1,6 @@
 {
   "name": "dsh-pending-review-glow",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Highlights DSH sidebar session rows by state: pending approval, running, just finished.",
   "type": "module",
   "exports": {

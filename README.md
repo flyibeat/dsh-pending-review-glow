@@ -101,3 +101,9 @@ document.querySelectorAll('[data-dsh-session-state]').length
 - 无头less-motion（prefers-reduced-motion）下降级规则同步改为黄/绿常亮；idle 行探针也挂载样式表，保证纯选中行的蓝框始终可用。
 - 运行中的呼吸绿按使用者口味压淡到初版的约 40%（峰值边框 `rgba(34,197,94,.40)`、外发光 .10、底色 .06）；完成的常亮绿保持初版强度，「淡呼吸=进行中、亮常亮=已完成」对比拉得更开。
 - 宿主半（`lib/index.js`）未改动。
+
+## Fork 变更（0.2.4）
+
+- **模型请求失败红呼吸**：宿主半监听 `api-session/error`、`llm/retry`（带 failure）与 `assistant/attempt`（`finish.reason.kind=error`），经 `/pending-review-glow/state` 输出 `modelError`；浏览器半新增 `modelError` 状态（`data-dsh-session-state="model-error"`），红色呼吸，优先于运行绿、低于待审批与当前选中蓝框。
+- **恢复即熄灭**：出现 `assistant/message` 成功输出、`turn/start`、`turn/end`、`api-session/added`、`api-session/status(running=true)` 或更新后的 `turn/end` 时清除旧失败，避免历史重试错误常驻；`prefers-reduced-motion` 下退化为静态红常亮。
+- **呼吸一致**：待审批黄、运行中绿、模型请求失败红的行框与小圆点呼吸周期统一为 2.4s；红色波谷压淡到与绿色同量级（边框 .13、底色 .02），峰值保持 .95 / .18，起伏清晰且区别于 `interrupted` 红常亮。
