@@ -107,3 +107,8 @@ document.querySelectorAll('[data-dsh-session-state]').length
 - **模型请求失败红呼吸**：宿主半监听 `api-session/error`、`llm/retry`（带 failure）与 `assistant/attempt`（`finish.reason.kind=error`），经 `/pending-review-glow/state` 输出 `modelError`；浏览器半新增 `modelError` 状态（`data-dsh-session-state="model-error"`），红色呼吸，优先于运行绿、低于待审批与当前选中蓝框。
 - **恢复即熄灭**：出现 `assistant/message` 成功输出、`turn/start`、`turn/end`、`api-session/added`、`api-session/status(running=true)` 或更新后的 `turn/end` 时清除旧失败，避免历史重试错误常驻；`prefers-reduced-motion` 下退化为静态红常亮。
 - **呼吸一致**：待审批黄、运行中绿、模型请求失败红的行框与小圆点呼吸周期统一为 2.4s；红色波谷压淡到与绿色同量级（边框 .13、底色 .02），峰值保持 .95 / .18，起伏清晰且区别于 `interrupted` 红常亮。
+
+## Fork 变更（0.2.5）
+
+- **连续失败 5 次才红**：宿主半按会话统计连续模型请求失败（以 `llm/retry` 的 `(retryId, retry)` 去重，避免同一重试号的重复事件重复计数），达到 5 次才进入 `modelError`；偶发 1–4 次重试且恢复的不闪红。
+- **恢复即熄灭**：出现 `assistant/message`、`turn/start`、`turn/end`、`api-session/added`、`api-session/status(running=true)` 或完成时间戳更新时，清除红状态与连续计数。
