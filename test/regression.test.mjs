@@ -108,6 +108,16 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
   const boot = h.state().hostStartedAt
   assert.ok(boot > 0 && boot <= Date.now())
   const overview = { sessions: { a: { kind: 'running', at: boot - 3000 } } }
+  const statuses = new Map()
+  const statusListeners = new Set(), readyListeners = new Set()
+  let ready = false
+  const subscribe = set => fn => { set.add(fn); return () => set.delete(fn) }
+  const sessionStatus = {
+    getSnapshot: () => statuses, subscribe: subscribe(statusListeners),
+    readingReady: { getSnapshot: () => ready, subscribe: subscribe(readyListeners) },
+  }
+  const notify = set => { for (const fn of set) fn() }
+  const publish = (flags, id = 'a') => { statuses.set(id, flags); notify(statusListeners) }
   let factory, Row, refresh, changed, release, dropped = false
   const fields = new Map()
   const row = {
@@ -115,7 +125,10 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
     contains: n => n === marker, getAttribute: key => fields.get(key) ?? null,
     setAttribute: (key, value) => fields.set(key, value), removeAttribute: key => fields.delete(key),
   }
-  const marker = { isConnected: true, parentElement: row, setAttribute() {}, removeAttribute() {}, style: {} }
+  const marks = new Map()
+  const marker = { isConnected: true, parentElement: row, style: {},
+    setAttribute: (key, value) => marks.set(key, value), removeAttribute: key => marks.delete(key) }
+  const dot = () => marks.get('data-dsh-prg-dot')
   const react = {
     useRef: () => ({ current: marker }), useEffect: fn => { release = fn() }, createElement() {},
   }
@@ -128,6 +141,8 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
     delete globalThis.document
     delete globalThis.window
     assert.equal(dropped, true)
+    assert.equal(statusListeners.size, 0)
+    assert.equal(readyListeners.size, 0)
   })
   globalThis.window = { __ModuleLoader__: { load: m => { factory = m.factory } } }
   globalThis.document = {
@@ -138,7 +153,10 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
     ok: true, status: 200, json: async () => route.includes('overview') ? overview : h.state(),
   }))
   await import('../lib/client.js')
-  factory(() => react).apply({
+  const client = factory(() => react)
+  assert.ok(client.inject.includes('uiSession.sessionStatus'))
+  client.apply({
+    uiSession: { sessionStatus },
     effect: fn => effects.push(fn()),
     slots: { inject: (_, fn) => fn(), register: (_, render) => { Row = render } },
     sessions: { list: {
@@ -149,6 +167,36 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
   const mark = () => row.getAttribute('data-dsh-session-state')
   await drain()
   assert.equal(mark(), 'running') // initial status event was missed
+
+  await t.test('unanswered questions preempt running immediately; switching keeps the blue row and amber dot', () => {
+    const question = { kind: 'question', get questions() { throw Error('must not read the question body') } }
+    publish({ pendingInteraction: question, running: true }, 'other')
+    assert.equal(mark(), 'running')
+    publish({ pendingInteraction: question, running: true })
+    assert.equal(mark(), 'pending')
+    assert.equal(dot(), 'pending')
+    row.setAttribute('aria-selected', 'true')
+    refresh()
+    assert.equal(mark(), 'selected')
+    assert.equal(dot(), 'pending')
+    assert.match(marker.style.backgroundColor, /state-warning/)
+    row.setAttribute('aria-selected', 'false')
+    refresh()
+    assert.equal(mark(), 'pending')
+    publish({ running: true })
+    assert.equal(mark(), 'running')
+    assert.equal(dot(), 'running')
+  })
+  await t.test('all sidebar interaction types preserve yellow until the last one is gone', () => {
+    for (const kind of ['plan-review', 'question', 'approval', 'question']) {
+      publish({ pendingInteraction: { kind }, running: true })
+      assert.equal(mark(), 'pending')
+    }
+    publish({ pendingInteraction: { kind: 'other' }, running: true })
+    assert.equal(mark(), 'running')
+    publish({})
+  })
+  await drain()
   native.running = false
   list.phase = 'loading'
   changed()
@@ -173,7 +221,56 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
   for (let i = 1; i <= 5; i++) h.retry(i)
   refresh(); await drain()
   assert.equal(mark(), 'model-error')
+  publish({ running: true, pendingInteraction: { kind: 'question' } })
+  assert.equal(mark(), 'pending')
+  publish({ running: false })
+  assert.equal(mark(), 'model-error')
   h.event('approval/asked')
   refresh(); await drain()
   assert.equal(mark(), 'pending')
+  h.event('approval/decided')
+  h.event('turn/end')
+  native.projectionValues.turnBoundary.openTurnStartSeq = null
+  overview.sessions = {}
+  changed(); refresh(); await drain()
+  await t.test('authoritative read status replaces the fallback only after the initial baseline', () => {
+    publish({ running: false, completionUnread: false })
+    assert.equal(mark(), 'finished')
+    ready = true
+    notify(readyListeners)
+    assert.equal(mark(), null)
+    publish({ completionUnread: true, completionFailed: true })
+    assert.equal(mark(), 'interrupted')
+    publish({ completionUnread: false })
+    assert.equal(mark(), null)
+  })
+  await t.test('a native unread completion survives a missing host entry and reload; read clears immediately', async () => {
+    h.emit('api-session/removed', 'a')
+    refresh(); await drain()
+    assert.deepEqual(h.state().finished, [])
+    overview.sessions.a = { kind: 'completed', at: Date.now() }
+    refresh(); await drain()
+    assert.equal(mark(), null) // completed alone is not unread
+    publish({ completionUnread: true, running: false })
+    assert.equal(mark(), 'finished')
+    assert.equal(dot(), 'finished')
+    ready = false; notify(readyListeners)
+    assert.equal(mark(), 'finished')
+    ready = true; notify(readyListeners)
+    publish({ completionUnread: true, running: true })
+    assert.equal(mark(), 'running')
+    publish({ completionUnread: true, pendingInteraction: { kind: 'question' } })
+    assert.equal(mark(), 'pending')
+    publish({ completionUnread: true, running: false })
+    assert.equal(mark(), 'finished')
+    publish({ completionUnread: false })
+    assert.equal(mark(), null)
+    assert.equal(dot(), undefined)
+    h.status(true); h.status(false); refresh(); await drain()
+    assert.equal(mark(), null) // stale host history cannot light a read row
+    publish({ completionUnread: true })
+    assert.equal(mark(), 'finished') // manual unread overrides old local acknowledgement
+    publish({ completionUnread: false })
+    assert.equal(mark(), null)
+  })
 })

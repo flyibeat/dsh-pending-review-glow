@@ -1,31 +1,31 @@
 # dsh-pending-review-glow
 
-DSH 侧栏会话状态高亮。通过边框、底色与行尾圆点区分正在运行、等待审批、模型重试、未读完成和异常中断。无需构建，无运行时第三方依赖。
+DSH 侧栏会话状态高亮。通过边框、底色与行尾圆点区分正在运行、等待回答或审批、模型重试、未读完成和异常中断。无需构建，无运行时第三方依赖。
 
 > Fork of [BroCC57/dsh-pending-review-glow](https://github.com/BroCC57/dsh-pending-review-glow). This fork adds native session reconciliation, retry warnings, unread and selected states, and shared sidebar rendering. MIT licensed.
 
-## 安装 v0.2.6
+## 安装 v0.2.7
 
-使用 DSH 的「添加插件」，填写以下固定版本来源：
+在 DSH 的「添加插件」中填写以下固定版本来源：
 
 ```text
-github:flyibeat/dsh-pending-review-glow#v0.2.6
+github:flyibeat/dsh-pending-review-glow#v0.2.7
 ```
 
-需要 Node.js 20 或更新版本及提供会话列表和侧栏操作槽的 DSH。异常中断记录来自可选的 `@mars.liu/dsh-session-overview`（会话总览）。更新后按插件管理器提示重新加载；若需要重启，请先等待运行中的任务完成。
+需要 Node.js 20 或更新版本。此版使用 DSH 的 `uiSession.sessionStatus`、`sessions.list` 和侧栏行操作槽，已在 DSH 0.3.0-rc.5 桌面版验证这套接口。可选的 `@mars.liu/dsh-session-overview`（会话总览）补充异常中断与崩溃遗留记录。
 
 ## 状态与优先级
 
 | 状态 | 颜色 | 动效 | 含义 |
 | --- | --- | --- | --- |
 | `selected` | 蓝 `rgba(65,118,230,…)` | **常亮，不呼吸** | 当前正在查看的会话（蓝框压过其余所有状态） |
-| `pending` | 黄 `rgba(245,158,11,…)` | 呼吸 2.4s | 有审批在等你 |
+| `pending` | 黄 `rgba(245,158,11,…)` | 呼吸 2.4s | 等待你回答问题、选择选项、确认方案或审批操作 |
 | `running` | 绿 `rgba(34,197,94,…)` | 呼吸 2.4s | 推理/运行中 |
 | `modelError` | 红 `rgba(244,63,94,…)` | 呼吸 2.4s | 模型请求连续失败 ≥ 5 次（同一会话的连续失败计数，偶发 1–4 次重试不闪红；成功后即清除） |
-| `finished` | 绿 `rgba(34,197,94,…)` | **常亮，不呼吸** | 刚跑完、不需要审核、且自那以后没点开过 |
-| `interrupted` | 红 `rgba(244,63,94,…)` | **常亮，不呼吸** | 上一轮被中止/失败，或崩溃遗留的未处理会话（判定数据来自 dsh-session-overview，未装则自动不出现） |
+| `finished` | 绿 `rgba(34,197,94,…)` | **常亮，不呼吸** | 成功完成且原生侧栏标为未读 |
+| `interrupted` | 红 `rgba(244,63,94,…)` | **常亮，不呼吸** | 原生未读失败、会话总览记录的未读中断或失败，或经交叉确认的崩溃遗留 |
 
-优先级：当前选中蓝框 > 待审批黄呼吸 > 模型失败红呼吸 > 运行中绿呼吸 > 异常中断红常亮 > 完成未读绿常亮。选中行保留蓝框，模型连续失败时另显示红色呼吸圆点；未选中时仍只显示呼吸红框。黄、绿、红呼吸峰值均为 .60，周期 2.4 秒。
+优先级：当前选中蓝框 > 待答复或审批黄呼吸 > 模型失败红呼吸 > 运行中绿呼吸 > 异常中断红常亮 > 完成未读绿常亮。选中行保留蓝框，待答复或审批时另有黄色呼吸点，模型连续失败时另显示红色呼吸圆点；未选中时仍只显示呼吸红框。黄、绿、红呼吸峰值均为 .60，周期 2.4 秒。
 
 - 包名 / 插件行 id：`dsh-pending-review-glow` / `pending-review-glow`
 - 零依赖、零构建；浏览器半是 `window.__ModuleLoader__.load({ id, factory(require) })` 的 classic script
@@ -39,9 +39,9 @@ github:flyibeat/dsh-pending-review-glow#v0.2.6
 
 | 状态 | 来源 |
 | --- | --- |
-| 待审核 | 会话审计事件 `approval/asked` / `approval/decided`（另用 `approval/request` + `prepend` 交叉校验） |
+| 等待操作 | 原生侧栏 `pendingInteraction.kind` 为 `question`、`plan-review` 或 `approval`；另保留原审批事件。宿主的 `pending` 列表只含审批，不含普通提问。 |
 | 运行中 | `api-session/status`、原生 `sessions.list` 和新到达的轮次进度事件 |
-| 刚完成 | 运行转为空闲；若是从进度恢复的会话，`turn/end` 也会确认完成 |
+| 完成未读 | 原生状态流就绪后，以 `completionUnread` 和 `completionFailed` 为准；失败不亮绿框。缺少原生读状态时，才依赖插件自己看到的完成事件。 |
 | 模型请求失败（`modelError`） | `api-session/error` 与带 `failure` 的 `llm/retry`；每会话、每次连续失败期间按 `(retryId, retry)` 判重。第 5 次报警。成功消息、轮次边界、真正切换运行状态、会话新增或移除时清理；重复的运行中通知不会中断计数。 |
 
 `approval/request` 监听器始终 `next()` 透传，不认领、不改写、不改超时任何审批。
@@ -64,7 +64,7 @@ GET /pending-review-glow/state
 
 ## 已读与高亮
 
-会话行真正选中（`aria-selected`、`aria-current` 或选中类）且页面可见时，才将对应完成时间写入 `localStorage` 的 `dsh-pending-review-glow:ack`。右键、拖动、操作行尾按钮本身不会清除提醒。键盘切换和在选中行等待任务完成同样有效。找不到选中标记时保留未读。
+插件跟随 DSH 原生未读标记。已读会熄灭，手动标回未读会重新亮起；旧的本地确认时间不覆盖原生状态。原生读状态缺失时，沿用宿主完成时间和本地 `dsh-pending-review-glow:ack` 兜底：只在页面可见且行真正选中时确认。
 
 ## 渲染与轮询
 
@@ -84,7 +84,13 @@ document.querySelectorAll('[data-dsh-session-state]').length
 
 ## 卸载
 
-插件页找到 `dsh-pending-review-glow` → 卸载 → 重启 DSH。清掉绿色记忆：Console 执行 `localStorage.removeItem('dsh-pending-review-glow:ack')`。
+替换前保留原安装来源。停用或切换来源请用插件管理器，不要清除浏览器数据；原生未读不由本插件写入。
+
+## 正式版 v0.2.7
+
+- 选择题、方案确认和审批都使用黄色呼吸框。当前选中行保留蓝框，等待操作时配黄点。答复后按实际运行状态恢复。
+- 完成绿框跟随 DSH 的原生未读状态。即使插件没收到任务结束事件，也能在未读状态同步后恢复高亮。
+- 不读取问题或答案，不代替用户标记已读。无需修改权限设置。
 
 ## 正式版 v0.2.6
 

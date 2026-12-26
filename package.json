@@ -1,7 +1,7 @@
 {
   "name": "dsh-pending-review-glow",
-  "version": "0.2.6",
-  "description": "Session state highlights for DSH: live progress, approvals, repeated model failures, unread results and selection.",
+  "version": "0.2.7",
+  "description": "Sidebar highlights for DSH: questions and approvals, progress, model failures, unread completions and selection.",
   "type": "module",
   "exports": {
     ".": "./lib/index.js",
