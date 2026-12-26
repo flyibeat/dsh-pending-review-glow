@@ -1,7 +1,7 @@
 {
   "name": "dsh-pending-review-glow",
-  "version": "0.2.5",
-  "description": "Highlights DSH sidebar session rows by state: pending approval, running, just finished.",
+  "version": "0.2.6",
+  "description": "Session state highlights for DSH: live progress, approvals, repeated model failures, unread results and selection.",
   "type": "module",
   "exports": {
     ".": "./lib/index.js",
@@ -21,12 +21,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BroCC57/dsh-pending-review-glow.git"
+    "url": "git+https://github.com/flyibeat/dsh-pending-review-glow.git"
   },
-  "homepage": "https://github.com/BroCC57/dsh-pending-review-glow#readme",
-  "bugs": {
-    "url": "https://github.com/BroCC57/dsh-pending-review-glow/issues"
-  },
+  "homepage": "https://github.com/flyibeat/dsh-pending-review-glow#readme",
   "author": "BroCC57",
   "dsh": {
     "bundle": {
