@@ -4,12 +4,12 @@ DSH 侧栏会话状态高亮。通过边框、底色与行尾圆点区分正在�
 
 > Fork of [BroCC57/dsh-pending-review-glow](https://github.com/BroCC57/dsh-pending-review-glow). This fork adds native session reconciliation, retry warnings, unread and selected states, and shared sidebar rendering. MIT licensed.
 
-## 安装 v0.2.7
+## 安装 v0.2.8
 
 在 DSH 的「添加插件」中填写以下固定版本来源：
 
 ```text
-github:flyibeat/dsh-pending-review-glow#v0.2.7
+github:flyibeat/dsh-pending-review-glow#v0.2.8
 ```
 
 需要 Node.js 20 或更新版本。此版使用 DSH 的 `uiSession.sessionStatus`、`sessions.list` 和侧栏行操作槽，已在 DSH 0.3.0-rc.5 桌面版验证这套接口。可选的 `@mars.liu/dsh-session-overview`（会话总览）补充异常中断与崩溃遗留记录。
@@ -85,6 +85,11 @@ document.querySelectorAll('[data-dsh-session-state]').length
 ## 卸载
 
 替换前保留原安装来源。停用或切换来源请用插件管理器，不要清除浏览器数据；原生未读不由本插件写入。
+
+## 正式版 v0.2.8
+
+- 修复新版 DSH 下审批事件被先处理时，侧栏可能漏掉等待提示的问题。只观察审批，不改变审批决定。
+- 使用 DSH 0.3.0-rc.5 和 0.4.0-rc.1 对应的事件框架做了隔离回归；保留已有颜色、动效与未读逻辑。
 
 ## 正式版 v0.2.7
 

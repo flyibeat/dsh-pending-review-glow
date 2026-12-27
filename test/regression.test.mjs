@@ -3,13 +3,16 @@ import { test } from 'node:test'
 import { setImmediate as drain } from 'node:timers/promises'
 import * as plugin from '../lib/index.js'
 
-function start() {
+function start(approver) {
   const hooks = new Map()
+  if (approver) hooks.set('approval/request', [approver])
   let route
   plugin.apply({
-    on(name, callback) {
+    on(name, callback, options) {
       if (!hooks.has(name)) hooks.set(name, [])
-      hooks.get(name).push(callback)
+      const chain = hooks.get(name)
+      if (options?.prepend) chain.unshift(callback)
+      else chain.push(callback)
     },
     effect(start) { start() },
     webServer: { register(entry) { route = entry.handler } },
@@ -33,7 +36,12 @@ function start() {
     const [result] = emit('approval/request', { agent: { id: 'a' }, toolName: 'sample' }, () => p)
     return { accept, reject, result }
   }
-  return { emit, event, retry, status, request, state, pending }
+  function approve(request) {
+    const chain = hooks.get('approval/request')
+    const dispatch = i => chain[i](request, () => dispatch(i + 1))
+    return dispatch(0)
+  }
+  return { emit, event, retry, status, request, state, pending, approve }
 }
 
 test('five distinct failures, recovery, approval priority and HTTP cache', () => {
@@ -84,6 +92,20 @@ test('late attachment restores live progress, not replayed or completed turns', 
     h.status(false)
     assert.equal(h.state().finished.length, 1)
   }
+})
+
+test('observes a request before an existing terminal approver without changing its answer', async () => {
+  let calls = 0
+  const h = start(request => {
+    calls++
+    assert.equal(request.agent.id, 'a')
+    assert.equal(h.state().count, 1)
+    return 'approved'
+  })
+  const result = await h.approve({ agent: { id: 'a' }, toolName: 'sample' })
+  assert.equal(result, 'approved')
+  assert.equal(calls, 1)
+  assert.equal(h.state().count, 0)
 })
 
 test('concurrent approvals and late cleanup do not release other requests', async () => {
