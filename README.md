@@ -4,6 +4,16 @@ DSH 侧栏会话状态高亮。通过边框、底色与行尾圆点区分正在�
 
 > Fork of [BroCC57/dsh-pending-review-glow](https://github.com/BroCC57/dsh-pending-review-glow). This fork adds native session reconciliation, retry warnings, unread and selected states, and shared sidebar rendering. MIT licensed.
 
+## 预发布版 v0.2.9-alpha.1
+
+基于 v0.2.8，修复重启后中断未读会话漏标。此版本用于验证重启恢复逻辑；如需稳定版，请使用下面的 v0.2.8。
+
+在 DSH 的「添加插件」中指定测试版：
+
+```text
+github:flyibeat/dsh-pending-review-glow#v0.2.9-alpha.1
+```
+
 ## 安装 v0.2.8
 
 在 DSH 的「添加插件」中填写以下固定版本来源：
@@ -30,10 +40,11 @@ github:flyibeat/dsh-pending-review-glow#v0.2.8
 - 包名 / 插件行 id：`dsh-pending-review-glow` / `pending-review-glow`
 - 零依赖、零构建；浏览器半是 `window.__ModuleLoader__.load({ id, factory(require) })` 的 classic script
 
-## 运行中会话为什么不会因一次漏报而变红
+## 重启后恢复中断未读提示
 
 - 运行信号来自 DSH 原生会话列表和宿主事件。中途加载时，新的步骤、工具调用或回复可以补回运行标记。历史事件不用于恢复运行。
-- 只有本轮明确中断或失败且未读，或在宿主启动前已经开始、原生列表就绪并明确空闲、仍有未结束轮次且无新完成记录时，才显示异常红框。缺失快照、轮询延迟和模型长时间思考本身都不是中断证据。
+- 明确的中断或失败未读仍亮红框。重启后，等原生会话列表就绪、会话明确空闲、实时状态和总览均已返回，且没有新的完成记录，才判断遗留中断：总览仍记录着上次进程的运行，或总览缺少对应轮次而 DSH 留有未结束的轮次，均可恢复红框。
+- 按会话和轮次核对总览结果；同轮已读或成功结果会阻止旧提醒复活，重新运行和等待答复优先。未收到总览数据不等于总览返回空表，本插件只读，不写入总览或 DSH 的已读记录。
 
 ## 数据来源
 
