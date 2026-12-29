@@ -4,15 +4,15 @@ DSH 侧栏会话状态高亮。通过边框、底色与行尾圆点区分正在�
 
 > Fork of [BroCC57/dsh-pending-review-glow](https://github.com/BroCC57/dsh-pending-review-glow). This fork adds native session reconciliation, retry warnings, unread and selected states, and shared sidebar rendering. MIT licensed.
 
-## 安装 v0.2.8
+## 安装 v0.2.9
 
 在 DSH 的「添加插件」中填写以下固定版本来源：
 
 ```text
-github:flyibeat/dsh-pending-review-glow#v0.2.8
+github:flyibeat/dsh-pending-review-glow#v0.2.9
 ```
 
-需要 Node.js 20 或更新版本。此版使用 DSH 的 `uiSession.sessionStatus`、`sessions.list` 和侧栏行操作槽，已在 DSH 0.3.0-rc.5 桌面版验证这套接口。可选的 `@mars.liu/dsh-session-overview`（会话总览）补充异常中断与崩溃遗留记录。
+需要 Node.js 20 或更新版本。高亮插件可独立显示 DSH 原生状态。要在重启后恢复未读中断红框，请同时启用 `@mars.liu/dsh-session-overview`（会话总览）。
 
 ## 状态与优先级
 
@@ -30,10 +30,12 @@ github:flyibeat/dsh-pending-review-glow#v0.2.8
 - 包名 / 插件行 id：`dsh-pending-review-glow` / `pending-review-glow`
 - 零依赖、零构建；浏览器半是 `window.__ModuleLoader__.load({ id, factory(require) })` 的 classic script
 
-## 运行中会话为什么不会因一次漏报而变红
+## 重启后如何恢复中断未读提示
 
 - 运行信号来自 DSH 原生会话列表和宿主事件。中途加载时，新的步骤、工具调用或回复可以补回运行标记。历史事件不用于恢复运行。
-- 只有本轮明确中断或失败且未读，或在宿主启动前已经开始、原生列表就绪并明确空闲、仍有未结束轮次且无新完成记录时，才显示异常红框。缺失快照、轮询延迟和模型长时间思考本身都不是中断证据。
+- DSH 重启时，上一轮可能没来得及写入结束事件。等原生列表就绪、会话明确空闲、实时状态和总览都已返回，且没有新的完成记录时，若总览仍保留上次进程的运行记录，侧栏就恢复常亮红框。
+- DSH 0.4.0-rc.1 不向侧栏提供 `turnBoundary`，因此无需该字段也能按旧运行记录恢复。若其他版本提供了未结束的轮次，可在总览缺少对应记录时用作补充判断。总览接口未就绪不等于成功返回空表。
+- 重新运行或等待答复时，按当前状态显示。已读或成功的同轮结果会阻止旧提醒重新出现；高亮插件只读总览数据，不代替用户标记已读。
 
 ## 数据来源
 
@@ -85,6 +87,12 @@ document.querySelectorAll('[data-dsh-session-state]').length
 ## 卸载
 
 替换前保留原安装来源。停用或切换来源请用插件管理器，不要清除浏览器数据；原生未读不由本插件写入。
+
+## 正式版 v0.2.9
+
+- 修复重启 DSH 后会话总览显示“已中断·未读”、侧栏却没有红框的问题。
+- 保留已读确认，并防止旧运行记录覆盖新的完成状态。侧栏颜色、呼吸亮度与周期保持不变。
+- 在 DSH 0.4.0-rc.1 配合会话总览 1.3.0 验证了红框恢复。
 
 ## 正式版 v0.2.8
 

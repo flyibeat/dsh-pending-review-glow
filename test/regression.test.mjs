@@ -130,6 +130,7 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
   const boot = h.state().hostStartedAt
   assert.ok(boot > 0 && boot <= Date.now())
   const overview = { sessions: { a: { kind: 'running', at: boot - 3000 } } }
+  let overviewStatus = 200
   const statuses = new Map()
   const statusListeners = new Set(), readyListeners = new Set()
   let ready = false
@@ -171,9 +172,12 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
     head: { appendChild() {} }, createElement: () => ({ setAttribute() {}, remove() {} }),
     addEventListener: (name, callback) => { refresh = callback }, removeEventListener() {},
   }
-  t.mock.method(globalThis, 'fetch', async route => ({
-    ok: true, status: 200, json: async () => route.includes('overview') ? overview : h.state(),
-  }))
+  t.mock.method(globalThis, 'fetch', async (route, options) => {
+    assert.equal(options.method ?? 'GET', 'GET')
+    const isOverview = route.includes('overview')
+    const status = isOverview ? overviewStatus : 200
+    return { ok: status === 200, status, json: async () => isOverview ? overview : h.state() }
+  })
   await import('../lib/client.js')
   const client = factory(() => react)
   assert.ok(client.inject.includes('uiSession.sessionStatus'))
@@ -229,6 +233,69 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
   overview.sessions.a.at = boot + 1
   refresh(); await drain()
   assert.notEqual(mark(), 'interrupted') // same-process mismatch alone is not a crash
+  const setOutcome = async record => {
+    overview.sessions = record ? { a: record } : {}
+    refresh(); await drain()
+  }
+  const oldRun = { kind: 'running', turn: 7, seq: 20, at: boot - 3000 }
+  await t.test('restart: a prior running record survives a cold row without turn hints', async () => {
+    delete native.projectionValues
+    changed()
+    await setOutcome(oldRun)
+    assert.equal(mark(), 'interrupted')
+    assert.equal(dot(), 'interrupted')
+    release()
+    Row({ sessionId: 'a' })
+    assert.equal(mark(), 'interrupted')
+    list.phase = 'pending'; changed()
+    assert.notEqual(mark(), 'interrupted')
+    list.phase = 'ready'; native.running = undefined; changed()
+    assert.notEqual(mark(), 'interrupted')
+    native.running = false; changed()
+    assert.equal(mark(), 'interrupted')
+    publish({ running: true })
+    assert.equal(mark(), 'running')
+    publish({})
+    await setOutcome({ ...oldRun, kind: 'interrupted', unread: false })
+    assert.equal(mark(), null)
+  })
+  await t.test('restart: an idle open turn survives a missing record but respects a matching acknowledgement', async () => {
+    native.projectionValues = { turnBoundary: { lastTurn: 7, openTurnStartSeq: 20 } }
+    changed()
+    assert.equal(mark(), null)
+    await setOutcome(null)
+    assert.equal(mark(), 'interrupted')
+    refresh(); await drain()
+    assert.equal(mark(), 'interrupted')
+    await setOutcome({ ...oldRun, kind: 'interrupted', unread: false })
+    assert.equal(mark(), null)
+    await setOutcome({ ...oldRun, kind: 'completed' })
+    assert.equal(mark(), null)
+    await setOutcome({ ...oldRun, at: boot + 1 })
+    assert.notEqual(mark(), 'interrupted')
+  })
+  await t.test('receipts and failures are scoped to their turn; active and pending sessions win', async () => {
+    const prior = { ...oldRun, kind: 'interrupted', unread: false }
+    await setOutcome(prior)
+    native.projectionValues.turnBoundary = { lastTurn: 8, openTurnStartSeq: 35 }
+    changed()
+    assert.equal(mark(), 'interrupted') // an older receipt is not this turn's receipt
+    publish({ pendingInteraction: { kind: 'question' } })
+    assert.equal(mark(), 'pending')
+    publish({})
+    native.running = true; changed()
+    assert.equal(mark(), 'running')
+    native.projectionValues.turnBoundary.openTurnStartSeq = null
+    native.running = false; changed()
+    await setOutcome({ ...oldRun, kind: 'failed', unread: true })
+    assert.equal(mark(), null)
+    await setOutcome(oldRun)
+    assert.equal(mark(), null)
+    await setOutcome({ ...oldRun, kind: 'failed', turn: 8, unread: true })
+    assert.equal(mark(), 'interrupted')
+    await setOutcome({ ...oldRun, kind: 'failed', turn: 8, unread: false })
+    assert.equal(mark(), null)
+  })
   overview.sessions.a = { kind: 'failed', unread: true }
   refresh(); await drain()
   assert.equal(mark(), 'interrupted')
@@ -293,6 +360,49 @@ test('native sessions, live progress and persisted outcomes reconcile without fa
     publish({ completionUnread: true })
     assert.equal(mark(), 'finished') // manual unread overrides old local acknowledgement
     publish({ completionUnread: false })
+    assert.equal(mark(), null)
+  })
+  await t.test('a newer live completion wins over a previous host record while overview catches up', async () => {
+    await setOutcome({ ...oldRun, turn: 8 })
+    assert.equal(mark(), null)
+    await setOutcome({ ...oldRun, turn: 8, kind: 'failed', unread: true })
+    assert.equal(mark(), null)
+    await setOutcome({ kind: 'failed', turn: 9, at: Date.now(), unread: true })
+    assert.equal(mark(), 'interrupted')
+    await setOutcome({ kind: 'failed', turn: 9, at: Date.now(), unread: false })
+    assert.equal(mark(), null)
+  })
+  await t.test('an unavailable overview is not an empty table; receipt changes repaint the row', async () => {
+    h.emit('api-session/removed', 'a')
+    overviewStatus = 404
+    refresh(); await drain()
+    native.projectionValues.turnBoundary = { lastTurn: 10, openTurnStartSeq: 80 }
+    changed()
+    assert.equal(mark(), null)
+    overviewStatus = 200
+    await setOutcome(null)
+    assert.equal(mark(), 'interrupted')
+    overviewStatus = 503
+    refresh(); await drain()
+    assert.equal(mark(), 'interrupted')
+    overviewStatus = 200
+    await setOutcome({ kind: 'interrupted', turn: 10, unread: false })
+    assert.equal(mark(), null)
+    release()
+    Row({ sessionId: 'a' })
+    assert.equal(mark(), null)
+    overviewStatus = 404
+    refresh(); await drain()
+    assert.equal(mark(), null)
+    overviewStatus = 200
+    await setOutcome({ kind: 'running', turn: 10, at: boot - 1 })
+    assert.equal(mark(), 'interrupted')
+    native.running = true; changed()
+    assert.equal(mark(), 'running')
+    h.status(true); refresh(); await drain()
+    native.running = false; changed()
+    assert.equal(mark(), 'running')
+    h.status(false); refresh(); await drain()
     assert.equal(mark(), null)
   })
 })
